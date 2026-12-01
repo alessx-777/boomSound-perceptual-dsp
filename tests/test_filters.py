@@ -570,3 +570,67 @@ def test_response_table_uses_exact_group_delay():
     table = c.response_table(FS, n_points=64)
     np.testing.assert_allclose(table["group_delay_ms"], c.group_delay_ms(np.array(table["freq_hz"]), FS),
                                atol=1e-3)
+
+
+# --- coverage gaps ---------------------------------------------------------------
+
+@pytest.mark.parametrize("kind", ["highpass", "lowpass"])
+@pytest.mark.parametrize("q", [0.5, 1 / np.sqrt(2), 1.4, 4.0])
+def test_resonant_q_filter_has_gain_q_at_corner(kind, q):
+    # Analytic property of a 2nd-order high/low-pass: |H(f0)| = Q exactly
+    # (bilinear pre-warping pins f0), e.g. Q = 1.4 -> +2.92 dB at the corner.
+    c = chain(FilterSpec(kind, 50 if kind == "highpass" else 2000, q=q, alignment="q"))
+    f0 = c.filters[0].freq
+    assert mag_db(c, f0) == pytest.approx(20 * np.log10(q), abs=1e-6)
+
+
+def test_resonant_lowpass_q_butterworth_equals_butterworth():
+    freqs = np.geomspace(20, 20000, 100)
+    q_version = chain(FilterSpec("lowpass", 2000, q=1 / np.sqrt(2), alignment="q"))
+    butter_version = chain(FilterSpec("lowpass", 2000, order=2))
+    np.testing.assert_allclose(np.abs(q_version.response(freqs, FS)),
+                               np.abs(butter_version.response(freqs, FS)), atol=1e-9)
+
+
+def test_resonant_lowpass_slopes_and_passes_dc():
+    c = chain(FilterSpec("lowpass", 1000, q=1.0, alignment="q"))
+    assert mag_db(c, 10) == pytest.approx(0.0, abs=1e-3)
+    assert mag_db(c, 8000) - mag_db(c, 16000) > 11.0  # ~12 dB/oct, steeper near Nyquist
+
+
+@pytest.mark.parametrize("order", [0, 9, -1])
+def test_butterworth_order_out_of_range(order):
+    with pytest.raises(ValueError, match="Butterworth order must be between 1 and 8"):
+        FilterSpec("highpass", 100, order=order)
+
+
+@pytest.mark.parametrize("order", [1, 4])
+def test_q_alignment_requires_order_2(order):
+    with pytest.raises(ValueError, match='alignment="q" is a 2nd-order filter'):
+        FilterSpec("lowpass", 100, q=1.2, order=order, alignment="q")
+
+
+def test_log_frequencies_f_min_equal_to_upper_limit():
+    upper = 0.999 * FS / 2
+    with pytest.raises(ValueError, match="must be below"):
+        log_frequencies(FS, 16, upper)
+    assert log_frequencies(FS, 16, upper * 0.999)[-1] == pytest.approx(upper)
+
+
+def test_with_filter_returns_modified_copy():
+    original = FilterChain([FilterSpec("highpass", 30, order=4), FilterSpec("peaking", 60, gain_db=3)],
+                           name="sub")
+    candidate = original.with_filter(1, gain_db=6, q=2.0)
+    assert candidate.filters[1].gain_db == 6.0 and candidate.filters[1].q == 2.0
+    assert candidate.filters[0] is original.filters[0] and candidate.name == "sub"
+    assert original.filters[1].gain_db == 3.0  # original untouched
+    assert candidate.filters is not original.filters
+
+
+def test_with_filter_validates_and_checks_index():
+    c = FilterChain([FilterSpec("peaking", 60, gain_db=3)])
+    with pytest.raises(ValueError, match="gain_db"):
+        c.with_filter(0, gain_db=100)
+    with pytest.raises(IndexError):
+        c.with_filter(5, gain_db=1)
+    assert c.with_filter(-1, freq=80).filters[0].freq == 80.0  # Python-style negative index
