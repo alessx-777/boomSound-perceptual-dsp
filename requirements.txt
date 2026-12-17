@@ -1,3 +1,6 @@
-numpy>=1.26
+numpy>=1.24
+scipy>=1.10
 soundfile>=0.12
-pytest>=8
+pytest>=7          # tests
+pytest-cov>=4      # optional: coverage report
+pyloudnorm>=0.1    # optional: cross-check of the loudness meter in tests
