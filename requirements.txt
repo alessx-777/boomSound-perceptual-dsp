@@ -4,3 +4,8 @@ soundfile>=0.12
 pytest>=7          # tests
 pytest-cov>=4      # optional: coverage report
 pyloudnorm>=0.1    # optional: cross-check of the loudness meter in tests
+fastapi
+uvicorn
+python-multipart
+pydantic
+httpx2
