@@ -1294,6 +1294,42 @@ function deletePresetFromDB(presetName) {
 }
 
 
+const blindVotesUrl = "https://actam-project-sonica-default-rtdb.firebaseio.com/blind_votes";
+
+async function incrementBlindVoteInDB(methodKey) {
+  if (!methodKey) return;
+  const url = `${blindVotesUrl}/${encodeURIComponent(methodKey)}.json`;
+
+  try {
+    const res = await fetch(url);
+    const currentCount = (await res.json()) || 0;
+    const updatedCount = currentCount + 1;
+
+    await fetch(url, {
+      method: "PUT",
+      body: JSON.stringify(updatedCount)
+    });
+
+    console.log(`Blind vote updated: ${methodKey} = ${updatedCount}`);
+  } catch (err) {
+    console.error("Error updating blind vote counter:", err);
+  }
+}
+
+
+async function fetchBlindVotesFromDB() {
+  try {
+    const res = await fetch(`${blindVotesUrl}.json`);
+    return (await res.json()) || {};
+  } catch (err) {
+    console.error("Error loading blind votes:", err);
+    return {};
+  }
+}
+
+
+
+
 
 
 
@@ -1460,18 +1496,28 @@ async function apiSubmitVote() {
   if (!res.ok) throw new Error(`Vote failed (${res.status})`);
   const data = await res.json();
 
+  // Save vote to Firebase first, then fetch updated totals
+  let totals = {};
+  if (data.mapping) {
+    const votedMethod = data.mapping[letter];
+    if (votedMethod) {
+      await incrementBlindVoteInDB(votedMethod);
+    }
+    totals = await fetchBlindVotesFromDB();
+  }
+
   const statusEl = document.getElementById("blind-test-status");
   if (statusEl) {
     let html = `Vote recorded for <strong>${letter}</strong>!`;
 
-    if (data.mapping) {
-      const labels = {
-        original: "Original",
-        spectral: "Spectral Bass",
-        hybrid: "Hybrid",
-        bypassed: "Speaker Bypassed"
-      };
+    const labels = {
+      original: "Original",
+      spectral: "Spectral Bass",
+      hybrid: "Hybrid",
+      bypassed: "Speaker Bypassed"
+    };
 
+    if (data.mapping) {
       const legendItems = ["A", "B", "C", "D"]
         .filter(k => data.mapping[k])
         .map(k => {
@@ -1482,6 +1528,13 @@ async function apiSubmitVote() {
         .join(" &nbsp;|&nbsp; ");
 
       html += `<div class="blind-legend">${legendItems}</div>`;
+
+      // Show total votes from DB only after voting
+      const scoreItems = ["original", "spectral", "hybrid", "bypassed"]
+        .map(key => `<span><strong>${labels[key]}:</strong> ${totals[key] || 0}</span>`)
+        .join(" &nbsp;|&nbsp; ");
+
+      html += `<div style="margin-top:8px; font-size:12px; color:#94a3b8;">Total votes &mdash; ${scoreItems}</div>`;
     }
 
     statusEl.innerHTML = html;
@@ -1490,6 +1543,8 @@ async function apiSubmitVote() {
   showToast(`Vote submitted: ${letter}`, "save");
   return data;
 }
+
+
 
 
 // 6. POST /tracks/{id}/export — export the processed audio from the server
