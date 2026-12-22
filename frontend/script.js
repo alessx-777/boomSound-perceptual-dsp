@@ -1351,6 +1351,9 @@ async function apiGetDefaultPreset() {
 
 // 3. POST /tracks/{id}/render — generate dry, harmonics, filtered original, and compensation table
 async function apiRenderExcerpt() {
+  stopPlayback();
+  stopComparePlayback();
+
   if (!currentTrackId) {
     if (!loadedAudioFile) {
       showToast("Load an audio file first!", "delete");
@@ -1359,6 +1362,7 @@ async function apiRenderExcerpt() {
     showToast("Uploading track...", "save");
     await apiUploadTrack(loadedAudioFile);
   }
+
 
   const start = parseFloat(document.getElementById("excerpt-start")?.value || 0);
   const seconds = parseFloat(document.getElementById("excerpt-seconds")?.value || 20);
