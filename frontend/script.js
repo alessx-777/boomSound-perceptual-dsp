@@ -1315,26 +1315,17 @@ function deletePresetFromDB(presetName) {
 =============================================*/
 
 function buildBoomSoundSpec() {
-  const cutoffSlider = document.getElementById("cutoff-slider");
-  const cutoffHz = Math.max(60, Math.min(250, parseInt(cutoffSlider?.value || "80", 10) || 80));
-
-
-  // Convert knobs (0..100) to the actual ranges specified in the document
   const harmonicsDb = -15 + ((knobsState["knob-harmonics"] ?? 50) / 100) * 15; // -15 .. 0 dB
   const bodyPeakDb = ((knobsState["knob-body"] ?? 50) / 100) * 12;             // 0 .. 12 dB
+  const dryMode = selectedDrySub === "muted" ? "cut" : (selectedDrySub || "full");
 
   return {
-    loudness: { speaker_cutoff_hz: cutoffHz },
+    harmonics_gain_db: Number(harmonicsDb.toFixed(1)),
     body_peak_db: Number(bodyPeakDb.toFixed(1)),
-    bass: {
-      spectral: {
-        harmonics_gain_db: Number(harmonicsDb.toFixed(1)),
-        highpass_dry: selectedDrySub === "muted",
-        dry_bass_db: selectedDrySub === "attenuated" ? -6 : (selectedDrySub === "muted" ? -60 : 0)
-      }
-    }
+    dry_bass_mode: dryMode
   };
 }
+
 
 // 1. POST /tracks — upload the audio file to the server
 async function apiUploadTrack(file) {
@@ -1401,10 +1392,11 @@ async function apiRenderExcerpt() {
     const buf = await (await fetch(`${API_BASE_URL}${data.harmonics_url}`)).arrayBuffer();
     harmonicsBuffer = await audioCtx.decodeAudioData(buf);
   }
-  if (data.original_url) {
-    const buf = await (await fetch(`${API_BASE_URL}${data.original_url}`)).arrayBuffer();
+  if (data.original_cut_url) {
+    const buf = await (await fetch(`${API_BASE_URL}${data.original_cut_url}`)).arrayBuffer();
     bypassedBuffer = await audioCtx.decodeAudioData(buf);
   }
+
 
   showToast("Render completed!", "save");
   return data;
