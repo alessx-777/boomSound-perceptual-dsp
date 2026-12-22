@@ -677,7 +677,7 @@ function playCompareChoice(letter) {
   if (!buf) return;
 
   ensureAudioContext();
-  stopPlayback();         // ferma eventuale riproduzione del tab Player
+  stopPlayback();
   stopComparePlayback();
 
   compareSource = audioCtx.createBufferSource();
@@ -764,7 +764,6 @@ function buildStemGraph() {
   shelf1.connect(shelf2);
   shelf2.connect(audioCtx.destination);
 
-  // Terza traccia (originale filtrato dalla cassa) per boomSound OFF
   bypassedGain.connect(audioCtx.destination);
 }
 
@@ -1414,7 +1413,7 @@ async function apiStartCompare() {
     body: JSON.stringify({
       start,
       seconds,
-      methods: ["original", "spectral", "hybrid", "bypassed"], // adatta ai 4 nomi del tuo backend
+      methods: ["original", "spectral", "hybrid", "bypassed"],
       blind: true
     })
   });
@@ -1423,7 +1422,7 @@ async function apiStartCompare() {
   currentCompareId = data.compare_id;
   compareBuffers = {};
 
-  // Scarica e decodifica i 4 file audio restituiti dal server
+  // Download and decode the 4 audio files returned by the server
   if (data.urls) {
     ensureAudioContext();
     await Promise.all(
