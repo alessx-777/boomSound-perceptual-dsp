@@ -77,6 +77,9 @@ const API_BASE_URL = "http://127.0.0.1:8000";
 let currentTrackId = null;     
 let compensationTable = null;   
 let currentCompareId = null; 
+let compareBuffers = {};
+let compareSource = null;
+
 let dryBuffer = null;               
 let harmonicsBuffer = null;  
 let bypassedBuffer = null;  
@@ -302,9 +305,9 @@ function applyPresetData(presetData) {
   if (volSlider && presetData.volumeDb !== undefined) {
     volSlider.value = presetData.volumeDb;
     if (volLabel) volLabel.innerText = `${presetData.volumeDb} dB`;
-    // if (typeof applyLiveAudioState === "function") {
-    //   applyLiveAudioState(presetData.volumeDb);
-    // }
+     if (typeof applyLiveAudioState === "function") {
+       applyLiveAudioState(presetData.volumeDb);
+     }
   }
 
   const boomToggle = document.getElementById("toggle-boomsound");
@@ -380,6 +383,11 @@ function initTabs() {
   buttons.forEach(btn => {
     btn.onclick = () => {
       const targetId = btn.dataset.target;
+
+      if (targetId !== "blind-test-view") {
+        stopComparePlayback();
+      }
+
       views.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle("hidden", id !== targetId);
@@ -388,6 +396,7 @@ function initTabs() {
     };
   });
 }
+
 
 initTabs();
 
@@ -662,11 +671,42 @@ function updateAbxActiveState() {
   });
 }
 
+function stopComparePlayback() {
+  if (compareSource) {
+    try { compareSource.stop(); } catch (e) {}
+    compareSource.disconnect();
+    compareSource = null;
+  }
+}
+
+function playCompareChoice(letter) {
+  const buf = compareBuffers[letter];
+  if (!buf) return;
+
+  ensureAudioContext();
+  stopPlayback();         // ferma eventuale riproduzione del tab Player
+  stopComparePlayback();
+
+  compareSource = audioCtx.createBufferSource();
+  compareSource.buffer = buf;
+  compareSource.loop = true;
+  compareSource.connect(audioCtx.destination);
+  compareSource.start(audioCtx.currentTime);
+}
+
 function handleAbxClick(config) {
-  console.log(`You pressed the ${config.label} button`);
   activeAbxButton = config.className;
   updateAbxActiveState();
   markPresetAsModified();
+
+  const letter = config.label.toUpperCase();
+  if (currentCompareId && compareBuffers[letter]) {
+    playCompareChoice(letter);
+    const statusEl = document.getElementById("blind-test-status");
+    if (statusEl) {
+      statusEl.innerHTML = `Playing <strong>${letter}</strong> — click another letter to compare, or <strong>Vote Selected</strong>.`;
+    }
+  }
 }
 
 function createAbxButton(config) {
@@ -1168,7 +1208,10 @@ function drawPlaceholderCurve() {
   ctx.fillText("Compensation Curve (0 dB)", w - pad.right, 6);
 }
 
-drawPlaceholderCurve();
+function drawCompensationCurve() {
+  drawPlaceholderCurve();
+}
+
 
 
 /*=============================================
@@ -1273,7 +1316,8 @@ function deletePresetFromDB(presetName) {
 
 function buildBoomSoundSpec() {
   const cutoffSlider = document.getElementById("cutoff-slider");
-  const cutoffHz = cutoffSlider ? parseInt(cutoffSlider.value, 10) : 80;
+  const cutoffHz = Math.max(60, Math.min(250, parseInt(cutoffSlider?.value || "80", 10) || 80));
+
 
   // Convert knobs (0..100) to the actual ranges specified in the document
   const harmonicsDb = -15 + ((knobsState["knob-harmonics"] ?? 50) / 100) * 15; // -15 .. 0 dB
@@ -1327,7 +1371,8 @@ async function apiRenderExcerpt() {
 
   const start = parseFloat(document.getElementById("excerpt-start")?.value || 0);
   const seconds = parseFloat(document.getElementById("excerpt-seconds")?.value || 20);
-  const cutoffHz = parseInt(document.getElementById("cutoff-slider")?.value || 80, 10);
+  const cutoffHz = Math.max(60, Math.min(250, parseInt(document.getElementById("cutoff-slider")?.value || "80", 10) || 80));
+
 
   showToast("Rendering excerpt...", "save");
 
@@ -1365,7 +1410,7 @@ async function apiRenderExcerpt() {
   return data;
 }
 
-// 4. POST /tracks/{id}/compare — prepare the A/B/X Blind Test
+// 4. POST /tracks/{id}/compare — prepare the A/B/C/D Blind Test
 async function apiStartCompare() {
   if (!currentTrackId) {
     showToast("Render a track in the Player tab first!", "delete");
@@ -1375,23 +1420,40 @@ async function apiStartCompare() {
   const start = parseFloat(document.getElementById("excerpt-start")?.value || 0);
   const seconds = parseFloat(document.getElementById("excerpt-seconds")?.value || 20);
 
+  showToast("Preparing blind test...", "save");
+
   const res = await fetch(`${API_BASE_URL}/tracks/${currentTrackId}/compare`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       start,
       seconds,
-      methods: ["original", "spectral", "hybrid"],
+      methods: ["original", "spectral", "hybrid", "bypassed"], // adatta ai 4 nomi del tuo backend
       blind: true
     })
   });
   if (!res.ok) throw new Error(`Compare failed (${res.status})`);
   const data = await res.json();
   currentCompareId = data.compare_id;
+  compareBuffers = {};
+
+  // Scarica e decodifica i 4 file audio restituiti dal server
+  if (data.urls) {
+    ensureAudioContext();
+    await Promise.all(
+      ["A", "B", "C", "D"].map(async letter => {
+        const url = data.urls[letter];
+        if (!url) return;
+        const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+        const buf = await (await fetch(fullUrl)).arrayBuffer();
+        compareBuffers[letter] = await audioCtx.decodeAudioData(buf);
+      })
+    );
+  }
 
   const statusEl = document.getElementById("blind-test-status");
   if (statusEl) {
-    statusEl.innerHTML = "Blind test ready! Select <strong>A</strong>, <strong>B</strong> or <strong>X</strong> and click <strong>Vote Selected</strong>.";
+    statusEl.innerHTML = "Blind test ready! Click <strong>A</strong>, <strong>B</strong>, <strong>C</strong> or <strong>D</strong> to listen, then <strong>Vote Selected</strong>.";
   }
   showToast("Blind test started!", "save");
   return data;
@@ -1404,7 +1466,7 @@ async function apiSubmitVote() {
     return;
   }
 
-  const letter = activeAbxButton.replace("btn-", "").toUpperCase(); // "A", "B", or "X"
+  const letter = activeAbxButton.replace("btn-", "").toUpperCase(); // "A", "B", "C", or "D"
   const res = await fetch(`${API_BASE_URL}/compare/${currentCompareId}/votes`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1415,11 +1477,35 @@ async function apiSubmitVote() {
 
   const statusEl = document.getElementById("blind-test-status");
   if (statusEl) {
-    statusEl.innerHTML = `Vote recorded for <strong>${letter}</strong>!`;
+    let html = `Vote recorded for <strong>${letter}</strong>!`;
+
+    if (data.mapping) {
+      const labels = {
+        original: "Original",
+        spectral: "Spectral Bass",
+        hybrid: "Hybrid",
+        bypassed: "Speaker Bypassed"
+      };
+
+      const legendItems = ["A", "B", "C", "D"]
+        .filter(k => data.mapping[k])
+        .map(k => {
+          const name = labels[data.mapping[k]] || data.mapping[k];
+          const isVoted = k === letter ? " style='color:#10b981; font-weight:700;'" : "";
+          return `<span${isVoted}><strong>${k}:</strong> ${name}</span>`;
+        })
+        .join(" &nbsp;|&nbsp; ");
+
+      html += `<div class="blind-legend">${legendItems}</div>`;
+    }
+
+    statusEl.innerHTML = html;
   }
+
   showToast(`Vote submitted: ${letter}`, "save");
   return data;
 }
+
 
 // 6. POST /tracks/{id}/export — export the processed audio from the server
 async function apiExportTrack() {

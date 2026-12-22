@@ -778,8 +778,21 @@ Blind Test View
   color: #cbd5e1;
 }
 
+.blind-legend {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #475569;
+  font-size: 12px;
+  color: #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+
 /*=============================================
-ABX Buttons
+ABCD Buttons
 =============================================*/
 
 .modern-btn {
