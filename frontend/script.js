@@ -606,13 +606,6 @@ Player Controls (Controller)
 =============================================*/
 
 function initPlayerControls() {
-  const volSlider = document.getElementById("volume-slider");
-  const volLabel = document.getElementById("volume-label");
-  if (volSlider && volLabel) {
-    volSlider.oninput = () => {
-      volLabel.innerText = `${volSlider.value} dB`;
-    };
-  }
 
   const cutoffSlider = document.getElementById("cutoff-slider");
   const cutoffLabel = document.getElementById("cutoff-label");
@@ -1014,11 +1007,6 @@ function initWebAudioPlayer() {
     };
   }
 
-  const exportBtn = document.getElementById("btn-export");
-  if (exportBtn) {
-    exportBtn.onclick = handleExportAudio;
-  }
-
   const volSlider = document.getElementById("volume-slider");
   const volLabel = document.getElementById("volume-label");
   if (volSlider) {
@@ -1293,6 +1281,7 @@ function deletePresetFromDB(presetName) {
     method: "DELETE"
   })
   .then(() => {
+    stopPlayback();
     console.log(`"${presetName}" Preset removed from DB!`);
     showToast(`"${presetName}" deleted!`, "delete");
     currentPresetName = "Untitled...";
@@ -1304,6 +1293,7 @@ function deletePresetFromDB(presetName) {
     console.error("Error while deleting preset:", error);
   });
 }
+
 
 
 
