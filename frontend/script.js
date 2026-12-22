@@ -37,8 +37,10 @@ let knobsState = {
 const abxButtonsConfig = [
   { label: "A", className: "btn-a", id: "btn-a" },
   { label: "B", className: "btn-b", id: "btn-b" },
-  { label: "X", className: "btn-x", id: "btn-x" }
+  { label: "C", className: "btn-c", id: "btn-c" },
+  { label: "D", className: "btn-d", id: "btn-d" }
 ];
+
 
 let currentPresetName = "Default";
 let isPresetModified = false;

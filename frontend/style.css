@@ -824,17 +824,31 @@ ABX Buttons
 }
 
 
-.btn-x {
+.btn-c {
+  background: linear-gradient(135deg, #0f766e, #10b981);
+  border: 2px solid #6ee7b7;
+  box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);
+}
+
+.btn-c:hover {
+  background: linear-gradient(135deg, #115e59, #059669);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.55);
+}
+
+
+.btn-d {
   background: linear-gradient(135deg, #8b5cf6, #ec4899);
   border: 2px solid #c084fc;
   box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
 }
 
-.btn-x:hover {
+.btn-d:hover {
   background: linear-gradient(135deg, #7c3aed, #db2777);
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(139, 92, 246, 0.6);
 }
+
 
 .modern-btn:active {
   transform: translateY(0);
